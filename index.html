@@ -79,7 +79,12 @@ nav button{display:grid;justify-items:center;gap:2px;font-size:13px;padding:5px 
 nav button[aria-current=page]{color:var(--deep);font-weight:700;background:var(--soft)}
 .fab{position:fixed;right:max(16px,calc(50vw - 524px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:4;width:60px;height:60px;border-radius:50%;background:var(--deep);color:#fff;box-shadow:0 6px 16px #3a0c2044;display:grid;place-items:center}
 .fab svg{width:30px;height:30px;stroke:currentColor;stroke-width:2.5;stroke-linecap:round}
-@media(min-width:820px){main.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.full{grid-column:1/-1}}
+.tot{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}.tot .num{font-size:34px;font-weight:700}
+.envs{display:grid;gap:8px;align-items:start}.env{background:var(--soft);border-radius:14px}
+.eh{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;text-align:left}.eh .g{flex:1}.eh .num{font-size:19px;font-weight:700}
+.eh svg{width:26px;height:26px;flex:none;fill:var(--cream);stroke:var(--deep);stroke-width:1.8;stroke-linejoin:round}
+.ed{background:#fff;border:2px solid var(--soft);border-radius:0 0 14px 14px;padding:4px 14px 14px;display:grid;gap:10px}
+@media(min-width:820px){.envs{grid-template-columns:repeat(2,minmax(0,1fr))}main.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.full{grid-column:1/-1}}
 </style>
 <div class="wrap">
 <header><h1><img src="icon-180.png" alt="" width="40" height="40">Mes finances</h1><button class="ico" data-a="settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></header>
@@ -146,6 +151,7 @@ const keyOf=s=>{const k=rawKey(s);return S.firstKey&&S.start&&s>=S.start&&k<S.fi
 const shift=(k,n)=>{const d=pd(k+'-01');return mk(d.getFullYear(),d.getMonth()+n)};
 const range=k=>{const d=pd(k+'-01'),n=N(S.startDay)||1;let a=n>1?new Date(d.getFullYear(),d.getMonth()-1,n):d,b=n>1?new Date(d.getFullYear(),d.getMonth(),n-1):new Date(d.getFullYear(),d.getMonth()+1,0);a=iso(a);if(k===S.firstKey&&S.start&&S.start<a)a=S.start;return[a,iso(b)]};
 let tab='accueil',key='';
+const carOf=x=>x.car??r2(N(x.amount)*N(S.carRate)/100);
 const net=r=>Math.max(0,N(r.amount)-N(r.aid));
 
 const calc=k=>{
@@ -154,14 +160,14 @@ const calc=k=>{
   const B=ord(D.budgets).map(b=>({...b,spent:sum(out.filter(x=>x.cat===b.id),x=>x.amount)}));
   const vit=B.filter(b=>b.kind==='vital'),vid=new Set(vit.map(b=>b.id));
   const M=mdoc(k),wait=recIn.filter(r=>M.wait?.[r.id]),start=N(M.open),got=r=>M.wait?.[r.id]?0:M.inc?.[r.id]??N(r.amount);
-  const fixIn=sum(recIn,got),stdIn=sum(recIn,r=>r.amount),varIn=sum(inn,x=>x.amount),res=sum(inn,x=>x.reserve),car=sum(inn,x=>x.car);
+  const fixIn=sum(recIn,got),stdIn=sum(recIn,r=>r.amount),varIn=sum(inn,x=>x.amount),res=sum(inn,x=>x.reserve),car=sum(inn,carOf);
   const fixed=sum(recOut,net),vital=sum(vit,b=>Math.max(N(b.limit),b.spent)),vitSpent=sum(vit,b=>b.spent);
   const extras=sum(out.filter(x=>!vid.has(x.cat)&&x.cat!=='cotis'),x=>x.amount),manual=sum(sav,x=>x.amount),save=Math.max(N(S.monthlySave),manual);
   const spent=sum(out.filter(x=>x.cat!=='cotis'),x=>x.amount);
   const tag=Object.fromEntries(Object.keys(TAGS).map(g=>[g,sum(out.filter(x=>x.tag===g),x=>x.amount)]));
   return{t,wait,start,got,draw,inn,out,B,fixIn,varIn,res,car,fixed,vital,vitSpent,extras,save,manual,spent,tag,income:fixIn+varIn+draw,base:r2(stdIn-fixed-vital-extras),free:r2(start+fixIn+varIn+draw-car-fixed-vital-save-extras)};
 };
-const saved=g=>N(g.base)+sum(D.tx.filter(x=>x.type==='save'&&x.goal===g.id),x=>x.amount)+(g.id==='voiture'?sum(D.tx,x=>x.type==='in'?x.car:x.type==='draw'||x.cat==='cotis'?-N(x.amount):0):0);
+const saved=g=>N(g.base)+sum(D.tx.filter(x=>x.type==='save'&&x.goal===g.id),x=>x.amount)+(g.id==='voiture'?sum(D.tx,x=>x.type==='in'?carOf(x):x.type==='draw'||x.cat==='cotis'?-N(x.amount):0):0);
 const reserve=()=>sum(D.tx,x=>x.type==='in'?x.reserve:x.cat==='cotis'?-N(x.amount):0);
 const mdoc=k=>D.months.find(m=>m.id===k)||{};
 const pace=()=>N(S.monthlySave)+N(S.coiffRef)*N(S.carRate)/100;
@@ -188,11 +194,25 @@ const tips=(k,c)=>{
 };
 const tipH=(a)=>a.map(([p,t])=>`<p class="tip ${p>=8?'bad':''}">${esc(t)}</p>`).join('');
 
+/* ---------- enveloppes : tout est calculé depuis les lignes « in » et les revenus réguliers ---------- */
+const ENV={cdi:'Lieu de vie',coiffure:'Coiffure',etsy:'Etsy',aides:'Aides',autre:'Autre'};
+const envOf=r=>r.env||(r.id==='salaire'?'cdi':'aides');
+const envs=(k,c)=>{const m=mdoc(k);return Object.keys(ENV).map(id=>{const R=ord(D.rec.filter(r=>r.kind==='in'&&envOf(r)===id)),T=recent(c.inn.filter(x=>(SRC[x.src]?x.src:'autre')===id)),is=r=>!!m.paid?.[r.id];
+  return{id,R,T,is,ok:r2(sum(T,x=>x.amount)+sum(R.filter(is),c.got)),exp:r2(sum(R.filter(r=>!is(r)),c.got)),wait:R.some(r=>m.wait?.[r.id])}}).filter(e=>e.id!=='autre'||e.T.length||e.R.length)};
+const etsyId=mo=>'etsy-'+mo,etsyMo=x=>/^etsy-\d{4}-\d{2}$/.test(x.id)?x.id.slice(5):String(x.date).slice(0,7),moL=mo=>pd(mo+'-01').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+const envOpen=new Set();
+const envCard=c=>{const E=envs(key,c),ok=r2(sum(E,e=>e.ok)),exp=r2(sum(E,e=>e.exp)),w=E.some(e=>e.wait),apl=sum(D.rec.filter(r=>r.kind==='out'),r=>r.aid);
+  return `<section class="card full" id="env"><div class="tot"><h2>Total gagné ce mois-ci</h2><span class="num">${eur(ok)}</span></div>${exp||w?`<p class="small mute">${exp?`${eur(ok+exp)} avec ce qui est prévu`:'Un montant est encore à confirmer'}${exp&&w?', salaire à confirmer en plus':''}.</p>`:''}
+  <div class="envs">${E.map(e=>{const o=envOpen.has(e.id),car=e.id==='coiffure'||e.id==='etsy';
+    const rows=e.R.map(r=>`<div class="it ${e.is(r)?'on':''}"><button class="tap" data-a="paid" data-id="${esc(r.id)}" aria-pressed="${e.is(r)}" aria-label="${esc(r.label)} : reçu"><span class="chk">${e.is(r)?'✓':''}</span></button><span class="g"><b>${esc(r.label)}</b></span><span class="num">${!e.is(r)&&mdoc(key).wait?.[r.id]?'à confirmer':c.got(r)?eur(c.got(r)):'à remplir'}</span></div>`).join('')+e.T.map(txRow).join('');
+    const all=e.id==='etsy'?D.tx.filter(x=>x.type==='in'&&x.src==='etsy'):[];
+    return `<div class="env"><button class="eh" data-a="env" data-id="${e.id}" aria-expanded="${o}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3zM3 7l9 7 9-7"/></svg><span class="g"><b>${ENV[e.id]}</b><br><span class="small mute">${e.wait?'à confirmer':e.exp?`${eur(e.exp)} encore attendus`:car?(N(S.carRate)>=100?'tout pour la voiture':`${N(S.carRate)} % pour la voiture`):e.ok?'reçu':'rien reçu'}</span></span><span class="num">${eur(e.ok)}</span></button>${o?`<div class="ed"><div class="list">${rows||'<p class="empty">Rien ce mois-ci.</p>'}</div>${e.id==='aides'&&apl?`<p class="small mute">APL : ${eur(apl)} versés directement au propriétaire. Déjà déduits du loyer, donc pas comptés ici.</p>`:''}${all.length?`<p class="small mute">Etsy depuis le début : <b>${eur(sum(all,x=>x.amount))}</b> sur ${all.length} mois.</p>`:''}${e.id==='etsy'?`<button class="btn alt" data-a="etsy">Noter ma part Etsy</button>${window.Store?'<button class="btn alt" data-a="etsypaste">Coller depuis Claude Etsy</button>':''}`:e.id==='coiffure'?'<button class="btn alt" data-a="addin">Noter une coupe</button>':''}</div>`:''}</div>`}).join('')}</div></section>`};
+
 /* ---------- vues ---------- */
 const pct=(a,b)=>b>0?Math.min(100,Math.max(0,100*a/b)):0;
 const txRow=x=>{const inc=x.type==='in'||x.type==='draw',sv=x.type==='save',b=D.budgets.find(q=>q.id===x.cat);
   const t=x.type==='draw'?'Pioché dans la voiture':inc?(SRC[x.src]||'Autre'):sv?'Mis de côté':x.cat==='cotis'?'Cotisations':b?b.label:'Autre';
-  return `<button class="it" data-a="edit" data-id="${esc(x.id)}"><span class="g"><b>${esc(x.note||t)}</b><br><span class="small mute">${esc(x.note?t+' · ':'')}${fd(x.date)}</span> ${x.type==='out'&&TAGS[x.tag]?`<span class="pill ${esc(x.tag)}">${TAGS[x.tag]}</span>`:''}</span><span class="num">${inc?'+':sv?'':'−'}${eur(x.amount)}</span></button>`};
+  return `<button class="it" data-a="edit" data-id="${esc(x.id)}"><span class="g"><b>${esc(x.note||t)}</b><br><span class="small mute">${esc(x.note?t+' · ':'')}${x.src==='etsy'&&x.type==='in'?esc(moL(etsyMo(x)))+' · ':''}${fd(x.date)}</span> ${x.type==='out'&&TAGS[x.tag]?`<span class="pill ${esc(x.tag)}">${TAGS[x.tag]}</span>`:''}</span><span class="num">${inc?'+':sv?'':'−'}${eur(x.amount)}</span></button>`};
 const recent=a=>[...a].sort((x,y)=>String(y.date).localeCompare(String(x.date))||N(y.at)-N(x.at));
 const bud=b=>`<button class="it" data-a="budget" data-id="${esc(b.id)}"><span class="g"><span class="row"><b>${esc(b.label)}</b><span class="small"><b>${eur(b.spent)}</b> sur ${eur(b.limit)}</span></span><span class="bar" style="margin-top:7px"><i class="${b.spent>N(b.limit)*.8?'hot':''}" style="width:${pct(b.spent,N(b.limit))}%"></i></span></span></button>`;
 
@@ -202,6 +222,7 @@ accueil(){
   const P=c.wait[0];const seg=[['Découvert à combler',Math.max(0,-c.start),'#7d6470'],['Charges fixes',c.fixed,'#a3124a'],['Courses, enfant, essence',c.vital,'#e0628c'],['Voiture',c.save+c.car,'#3a0c20'],['Extras dépensés',c.extras,'#f4a3bd'],['Libre',Math.max(0,c.free),'#ffe39a']].filter(s=>s[1]>0),tot=sum(seg,s=>s[1])||1;
   return `${P?`<section class="hero full"><p><b>${c.free<0?`${esc(P.label)} : il t'en faut au moins`:'Même sans '+esc(P.label.toLowerCase())+', il te reste'}</b></p><p class="num">${eur(Math.abs(c.free))}</p><p class="small">${c.free<0?'C\'est le minimum pour effacer le découvert et payer le nécessaire, sans toucher à la voiture et sans aucun extra.':''}</p>${(mdoc(key).wait[P.id].s||[N(P.amount)]).map(a=>`<p class="row"><span>Si tu reçois ${eur(a)}</span><b class="num">${c.free+N(a)<0?'il manque '+eur(-c.free-N(a)):'reste '+eur(c.free+N(a))}</b></p>`).join('')}<button class="btn" style="margin-top:8px" data-a="recv" data-id="${esc(P.id)}">Noter ce que j'ai reçu</button></section>`:`<section class="hero full"><p><b>${c.free<0?'Tu as dépassé de':'Il te reste pour tes extras'}</b></p><p class="num">${eur(Math.abs(c.free))}</p><p class="small">Jusqu'au ${fd(b,{day:'numeric',month:'long'})}, avec ton salaire et tes aides, une fois le nécessaire payé.${N(S.carRate)>=100?' La coiffure et Etsy n\'y sont pas : ils vont à la voiture.':''}</p></section>`}
   <div class="two full"><button class="btn" data-a="add">Noter une dépense</button><button class="btn alt" style="background:#fff" data-a="addin">J'ai encaissé</button></div>
+  ${envCard(c)}
   <section class="card"><div class="row"><h2>${P?'À payer ce mois-ci':'Où va ton argent'}</h2><span class="num"><b>${eur(P?tot:c.income+Math.max(0,c.start))}</b></span></div><div class="strip" aria-hidden="true">${seg.map(s=>`<i style="background:${s[2]};width:${100*s[1]/tot}%"></i>`).join('')}</div><div class="key">${seg.map(s=>`<div><span style="background:${s[2]}"></span><span>${s[0]}</span><span class="num">${eur(s[1])}</span></div>`).join('')}</div></section>
   <section class="card"><h2>À corriger</h2>${T.length?tipH(T):'<p>Rien à redire. Continue comme ça.</p>'}</section>
   ${g?`<section class="card"><div class="row"><h2>${esc(g.label)}</h2><span class="num"><b>${eur(saved(g))}</b></span></div>${goalBar(g)}<p>Coiffure et Etsy ce mois-ci : <b>+${eur(c.car)}</b>${c.draw?`, pioché : <b>−${eur(c.draw)}</b>`:''}</p>${c.free<0?'<button class="btn alt" data-a="draw">Urgence : piocher dans la voiture</button>':''}<button class="link" data-a="tab" data-id="epargne">Voir quand tu peux l'acheter</button></section>`:''}
@@ -275,11 +296,11 @@ document.addEventListener('focusout',()=>setTimeout(()=>pend&&render(),50));
 let form=null;
 const field=(f,v)=>{const id='f_'+f.k;v=v??'';
   if(f.o)return `<div class="f" role="radiogroup" aria-label="${esc(f.l)}"><b>${esc(f.l)}</b><div class="chips">${f.o.map(([a,b])=>`<label><input type="radio" name="${f.k}" value="${esc(a)}" ${String(v)===String(a)?'checked':''}><span>${esc(b)}</span></label>`).join('')}</div></div>`;
-  return `<div class="f"><label for="${id}">${esc(f.l)}</label><input id="${id}" name="${f.k}" ${f.t==='money'?`inputmode="decimal" autocomplete="off" placeholder="0" ${f.big?'class="big"':''}`:f.t==='date'?'type="date"':'autocomplete="off"'} value="${esc(f.t==='money'&&v!==''?String(v).replace('.',','):v)}">${f.h?`<span class="small mute">${esc(f.h)}</span>`:''}</div>`};
+  return `<div class="f"><label for="${id}">${esc(f.l)}</label><input id="${id}" name="${f.k}" ${f.t==='money'?`inputmode="decimal" autocomplete="off" placeholder="0" ${f.big?'class="big"':''}`:f.t==='date'?'type="date"':f.t==='month'?'type="month" placeholder="2026-12"':'autocomplete="off"'} value="${esc(f.t==='money'&&v!==''?String(v).replace('.',','):v)}">${f.h?`<span class="small mute">${esc(f.h)}</span>`:''}</div>`};
 const open=(o,vals)=>{form=o;const v={...o.v,...vals};$('fm').innerHTML=`<div class="row"><h2 id="dt">${esc(o.title)}</h2><button type="button" class="ico" data-a="close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>${o.f.map(f=>field(f,v[f.k])).join('')}<p id="split" class="small tip" hidden></p><p id="err" class="tip bad" role="alert" hidden></p><button class="btn">${esc(o.ok||'Enregistrer')}</button>${o.del?`<button type="button" class="link" style="text-align:center" data-a="del">${esc(o.delL||'Supprimer')}</button>`:''}`;if(!$('dlg').open)$('dlg').showModal();split();const b=$('fm').querySelector('input.big');if(b&&!b.value)b.focus()};
 const vals=()=>Object.fromEntries(new FormData($('fm')));
 const parts=(a,src)=>({reserve:src==='coiffure'?r2(a*N(S.reserveRate)/100):0,car:r2(a*N(S.carRate)/100)});
-const split=()=>{if(!form?.inc)return;const v=vals(),a=pm(v.amount),s=$('split');s.hidden=!(a>0);if(a>0){const p=parts(a,v.src);const me=r2(a-p.car);s.textContent=(me>0?`${eur(p.car)} pour la voiture, ${eur(me)} pour toi.`:`${eur(p.car)} pour la voiture, tout de côté.`)+(p.reserve?` Dont ${eur(p.reserve)} à garder pour les cotisations.`:'')}};
+const split=()=>{if(form?.hint){const t=form.hint(vals());$('split').hidden=!t;$('split').textContent=t;return}if(!form?.inc)return;const v=vals();if(v.src==='etsy'){const o={date:v.date,note:v.note};if(pm(v.amount)>0)o.amount=pm(v.amount);if(!form.id)return F.etsy(null,o)}const a=pm(v.amount),s=$('split');s.hidden=!(a>0);if(a>0){const p=parts(a,v.src);const me=r2(a-p.car);s.textContent=(me>0?`${eur(p.car)} pour la voiture, ${eur(me)} pour toi.`:`${eur(p.car)} pour la voiture, tout de côté.`)+(p.reserve?` Dont ${eur(p.reserve)} à garder pour les cotisations.`:'')}};
 $('fm').addEventListener('input',split);
 $('fm').addEventListener('submit',async e=>{e.preventDefault();const v=vals(),er=$('err');er.hidden=true;
   for(const f of form.f){if(f.t==='money'){const n=pm(v[f.k]);if(v[f.k]===''&&f.opt)v[f.k]=0;else if(!(n>=0)||(f.pos&&n<=0)){er.textContent=`${f.l} : mets un montant valide.`;er.hidden=false;return}else v[f.k]=n}else if(!f.opt&&!v[f.k]){er.textContent=`${f.l} : à remplir.`;er.hidden=false;return}}
@@ -293,19 +314,30 @@ const putS=p=>db.doc('fin/app').set({...S,...p});
 const removeDoc=(c,x)=>async()=>{await col(c).doc(x.id).delete();$('dlg').close();toast('Supprimé.',()=>col(c).doc(x.id).set(strip(x)))};
 
 const cats=()=>[...ord(D.budgets).map(b=>[b.id,b.label]),['cotis','Cotisations']];
+const readEtsy=t=>{try{t=String(t).replace(/[\u201c\u201d\u00ab\u00bb]/g,'"');const i=t.search(/[[{]/),j=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));let a=JSON.parse(t.slice(i,j+1));a=Array.isArray(a)?a:[a];if(!a.length)throw 0;
+  return a.map(d=>{const id=String(d.id||d.path||'').split('/').pop(),n=d.amount;if(!/^etsy-\d{4}-(0[1-9]|1[0-2])$/.test(id)||d.type!=='in'||d.src!=='etsy'||typeof n!=='number'||!(n>=0)||!/^\d{4}-\d{2}-\d{2}$/.test(d.date))throw 0;return{id,type:'in',src:'etsy',amount:r2(n),note:String(d.note||'').slice(0,120),date:d.date,at:Date.now(),...parts(r2(n),'etsy')}})}catch{return 'Je ne reconnais pas la ligne Etsy. Colle le bloc entier, de { à }.'}};
 const F={
   out(x){open({kind:'out',id:x?.id,title:x?'Modifier la dépense':'Nouvelle dépense',v:x||{date:today(),tag:'',cat:''},f:[{k:'amount',l:'Montant',t:'money',big:1,pos:1},{k:'cat',l:'Catégorie',o:cats()},{k:'tag',l:'Honnêtement, c\'était',o:Object.entries(TAGS)},{k:'note',l:'Détail (facultatif)',opt:1},{k:'date',l:'Date',t:'date'}],del:x&&removeDoc('tx',x),
     save:async v=>{const d={...(x?strip(x):{at:Date.now()}),type:'out',amount:v.amount,cat:v.cat,tag:v.tag,note:v.note.trim(),date:v.date};if(x)await col('tx').doc(x.id).set(d);else{const r=col('tx').doc();await r.set(d);toast(`${eur(v.amount)} noté.`,()=>r.delete())}}})},
-  in(x){open({kind:'in',id:x?.id,inc:1,title:x?'Modifier l\'encaissement':'J\'ai encaissé',v:x||{date:today(),src:'coiffure'},f:[{k:'amount',l:'Montant',t:'money',big:1,pos:1,h:'Pour Etsy : ta part, une fois les frais, les produits et la pub payés.'},{k:'src',l:'Source',o:Object.entries(SRC)},{k:'note',l:'Détail (facultatif)',opt:1},{k:'date',l:'Date',t:'date'}],del:x&&removeDoc('tx',x),
+  etsy(x,pre){const f=x||{},cur=mo=>D.tx.find(t=>t.id===etsyId(mo)&&t.id!==f.id);
+    open({kind:'etsy',id:x?.id||'',title:'Etsy : ta part du mois',v:x?{amount:x.amount,mo:etsyMo(x),date:x.date,note:x.note}:{mo:today().slice(0,7),date:today(),...pre},f:[{k:'amount',l:'Ta part nette',t:'money',big:1,h:'Après frais Etsy, achats, pub et part de l\'associé.'},{k:'mo',l:'Mois concerné',t:'month'},{k:'date',l:'Jour où l\'argent arrive',t:'date'},{k:'note',l:'Détail (facultatif)',opt:1}],del:x&&removeDoc('tx',x),
+    check:v=>!/^\d{4}-(0[1-9]|1[0-2])$/.test(v.mo)?'Mois : écris-le comme 2026-12.':x&&cur(v.mo)?`${moL(v.mo)} a déjà sa ligne. Modifie-la plutôt.`:'',
+    hint:v=>{const o=!x&&cur(v.mo);return o?`${moL(v.mo)} est déjà noté : ${eur(o.amount)}. Ce montant le remplacera.`:''},
+    save:async v=>{envOpen.add('etsy');const id=etsyId(v.mo),old=x?null:by('tx',id);await col('tx').doc(id).set({...(x?strip(x):{}),type:'in',src:'etsy',at:f.at||Date.now(),amount:v.amount,note:v.note.trim(),date:v.date,...parts(v.amount,'etsy')});if(x&&x.id!==id)await col('tx').doc(x.id).delete();if(!x)toast(`Etsy ${moL(v.mo)} : ${eur(v.amount)}.`,()=>old?col('tx').doc(id).set(strip(old)):col('tx').doc(id).delete())}})},
+  in(x){if(x?.src==='etsy')return F.etsy(x);open({kind:'in',id:x?.id,inc:1,title:x?'Modifier l\'encaissement':'J\'ai encaissé',v:x||{date:today(),src:'coiffure'},f:[{k:'amount',l:'Montant',t:'money',big:1,pos:1},{k:'src',l:'Source',o:Object.entries(SRC).filter(([k])=>!x||k!=='etsy')},{k:'note',l:'Détail (facultatif)',opt:1},{k:'date',l:'Date',t:'date'}],del:x&&removeDoc('tx',x),
     save:async v=>{const d={...(x?strip(x):{at:Date.now()}),type:'in',amount:v.amount,src:v.src,note:v.note.trim(),date:v.date,...parts(v.amount,v.src)};if(x)await col('tx').doc(x.id).set(d);else{const r=col('tx').doc();await r.set(d);toast(`${eur(v.amount)} encaissé.`,()=>r.delete())}}})},
   save(x,goal){open({kind:'save',id:x?.id||'',goal,title:'J\'ai mis de côté',v:x||{date:today()},f:[{k:'amount',l:'Montant',t:'money',big:1,pos:1,h:'En plus de la part déjà prise sur tes encaissements.'},{k:'date',l:'Date',t:'date'}],del:x&&removeDoc('tx',x),
     save:async v=>{const d={type:'save',goal:x?.goal||goal,at:x?.at||Date.now(),amount:v.amount,date:v.date};await(x?col('tx').doc(x.id):col('tx').doc()).set(d);toast('Bien joué, c\'est compté.')}})},
+  etsypaste(){open({title:'Coller depuis Claude Etsy',ok:'Ajouter à l\'enveloppe Etsy',v:{},f:[{k:'txt',l:'Colle ici sa réponse'}],check:v=>{const a=readEtsy(v.txt);return typeof a==='string'?a:''},
+    save:async v=>{const a=readEtsy(v.txt);envOpen.add('etsy');for(const d of a)await col('tx').doc(d.id).set(strip(d));toast(`Etsy : ${a.map(d=>moL(d.id.slice(5))+' '+eur(d.amount)).join(', ')}.`)}});
+    const p=document.createElement('div');p.className='f';p.innerHTML='<b>Pas encore de réponse ?</b><span class="small mute">Copie cette demande et envoie-la à ta conversation Claude Etsy.</span><textarea id="ep" readonly aria-label="Demande à envoyer"></textarea><button type="button" class="btn alt" data-a="copy">Copier la demande</button>';$('fm').append(p);
+    $('ep').value='Calcule mon bénéfice net Etsy du mois : ma part à moi, après frais Etsy, achats fournisseurs, pub et part de mon associé. Montre-moi le calcul. Quand je confirme, donne-moi seulement ce bloc, sans rien d\'autre, avec les vraies valeurs : {"id":"etsy-AAAA-MM","type":"in","src":"etsy","amount":0,"note":"mois concerné","date":"AAAA-MM-JJ"}. L\'id porte le mois des ventes, amount est en euros avec un point, date est le jour où l\'argent arrive sur mon compte.'},
   draw(x){const g=by('goals','voiture');if(!g)return;const max=saved(g)+N(x?.amount);open({kind:'draw',id:x?.id||'',title:'Piocher dans la voiture',ok:'Piocher',v:x||{date:today(),why:'urgence'},f:[{k:'amount',l:'Montant',t:'money',big:1,pos:1,h:`Tu as ${eur(max)} de côté. Prends le strict nécessaire.`},{k:'why',l:'Pourquoi ?',o:[['urgence','Urgence'],['manque','Manque d\'argent']]},{k:'note',l:'C\'est pour quoi ?'},{k:'date',l:'Date',t:'date'}],del:x&&removeDoc('tx',x),check:v=>v.amount>max?`Tu n'as que ${eur(max)} de côté.`:'',
     save:async v=>{const r=x?col('tx').doc(x.id):col('tx').doc();await r.set({type:'draw',at:x?.at||Date.now(),amount:v.amount,why:v.why,note:v.note.trim(),date:v.date});if(!x)toast(`${eur(v.amount)} piochés. Note aussi la dépense.`,()=>r.delete())}})},
   recv(x){const m=mdoc(key);open({title:x.label+' reçu',v:{amount:m.wait?.[x.id]?'':m.inc?.[x.id]??x.amount},f:[{k:'amount',l:'Montant arrivé sur ton compte',t:'money',big:1,h:'Le vrai montant de ce mois. Le montant habituel ne change pas.'}],save:v=>{const w={...m.wait};delete w[x.id];return patchM({wait:w,inc:{...m.inc,[x.id]:v.amount},paid:{...m.paid,[x.id]:true}})}})},
   open(){const m=mdoc(key),o=m.open;open({title:'Compte en début de mois',v:{sg:N(o)<0?'-':'+',amount:o==null?'':Math.abs(o)},f:[{k:'sg',l:'Ton compte est',o:[['+','Dans le vert'],['-','À découvert']]},{k:'amount',l:'Solde',t:'money',big:1}],save:v=>patchM({open:v.sg==='-'?-v.amount:v.amount})})},
-  rec(x,k){const kind=x?.kind||k;open({title:x?x.label:kind==='in'?'Nouveau revenu régulier':'Nouvelle charge',v:{sub:x?.sub?'oui':'non',...(x?{label:x.label,amount:x.amount,aid:x.aid||'',day:x.day||''}:{})},f:[{k:'label',l:'Nom'},{k:'amount',l:'Montant par mois',t:'money',opt:1},...(kind==='out'?[{k:'aid',l:'Aide déduite (APL…)',t:'money',opt:1},{k:'sub',l:'C\'est un abonnement ?',o:[['oui','Oui'],['non','Non']]}]:[]),{k:'day',l:'Jour du mois (facultatif)',opt:1}],del:x&&removeDoc('rec',x),
-    save:v=>{const d=parseInt(v.day);return(x?col('rec').doc(x.id):col('rec').doc()).set({...(x?strip(x):{order:50}),kind,label:v.label.trim(),amount:v.amount,aid:v.aid||0,sub:v.sub==='oui',day:d>=1&&d<=31?d:null})}})},
+  rec(x,k){const kind=x?.kind||k;open({title:x?x.label:kind==='in'?'Nouveau revenu régulier':'Nouvelle charge',v:{env:x&&kind==='in'?envOf(x):'aides',sub:x?.sub?'oui':'non',...(x?{label:x.label,amount:x.amount,aid:x.aid||'',day:x.day||''}:{})},f:[{k:'label',l:'Nom'},{k:'amount',l:'Montant par mois',t:'money',opt:1},...(kind==='out'?[{k:'aid',l:'Aide déduite (APL…)',t:'money',opt:1},{k:'sub',l:'C\'est un abonnement ?',o:[['oui','Oui'],['non','Non']]}]:[{k:'env',l:'Enveloppe',o:['cdi','aides','autre'].map(k=>[k,ENV[k]])}]),{k:'day',l:'Jour du mois (facultatif)',opt:1}],del:x&&removeDoc('rec',x),
+    save:v=>{const d=parseInt(v.day);return(x?col('rec').doc(x.id):col('rec').doc()).set({...(x?strip(x):{order:50}),kind,label:v.label.trim(),amount:v.amount,aid:v.aid||0,...(kind==='in'?{env:v.env}:{}),sub:v.sub==='oui',day:d>=1&&d<=31?d:null})}})},
   budget(x){open({title:x?x.label:'Nouvelle catégorie',v:x?{label:x.label,limit:x.limit,kind:x.kind}:{kind:'extra'},f:[{k:'label',l:'Nom'},{k:'limit',l:'Plafond par mois',t:'money'},{k:'kind',l:'Type',o:[['vital','Nécessaire'],['extra','Extra']]}],del:x&&!D.tx.some(t=>t.cat===x.id)&&removeDoc('budgets',x),
     save:v=>(x?col('budgets').doc(x.id):col('budgets').doc()).set({order:x?N(x.order):50,label:v.label.trim(),limit:v.limit,kind:v.kind})})},
   goal(x){open({title:x.label,v:x,f:[{k:'label',l:'Nom'},{k:'base',l:'Déjà de côté au départ',t:'money',opt:1},{k:'min',l:'Budget minimum',t:'money',opt:1},{k:'target',l:'Budget maximum',t:'money',pos:1}],save:v=>col('goals').doc(x.id).set({...strip(x),...v})})},
@@ -324,7 +356,7 @@ const bk=()=>{const d=localStorage.getItem('mf-backup');return d?`Dernière sauv
 const A={
   recv:id=>F.recv(by('rec',id)),open:()=>F.open(),
   tab:id=>{tab=id;filt.q='';render();scrollTo(0,0)},prev:()=>{key=shift(key,-1);render()},next:()=>{key=shift(key,1);render()},
-  add:()=>F.out(),addin:()=>F.in(),draw:()=>F.draw(),edit:id=>{const x=by('tx',id);if(x)F[x.type](x)},
+  add:()=>F.out(),addin:()=>F.in(),etsy:()=>F.etsy(),env:id=>{envOpen.has(id)?envOpen.delete(id):envOpen.add(id);render()},etsypaste:()=>F.etsypaste(),draw:()=>F.draw(),edit:id=>{const x=by('tx',id);if(x)F[x.type](x)},
   close:()=>$('dlg').close(),del:()=>form.del(),settings:()=>F.settings(),carcost:()=>F.carcost(),wish:()=>F.wish(),
   rec:(id,k)=>F.rec(by('rec',id),k),budget:id=>F.budget(by('budgets',id)),goal:id=>F.goal(by('goals',id)),save:id=>F.save(null,id),
   paid:id=>{const x=by('rec',id),m=mdoc(key),on=m.paid?.[id];if(x.kind==='in'&&!on)return F.recv(x);if(x.kind==='in'){const i={...m.inc},q={...m.paid};delete i[id];delete q[id];return patchM({inc:i,paid:q})}return setMonth('paid',id,on?null:true)},used:(id,k)=>setMonth('used',id,mdoc(key).used?.[id]===k?null:k),
@@ -334,6 +366,7 @@ const A={
   applysim:async()=>{await putS({monthlySave:+$('s1').value,coiffRef:+$('s2').value});sim.fix=sim.co=null;toast('Réglages gardés.')},
   backup:async()=>{await Store.save('mes-finances-sauvegarde-'+today()+'.json',Store.dump(),'application/json');localStorage.setItem('mf-backup',today());toast('Sauvegarde créée. Range-la hors du téléphone.')},
   import:()=>$('imp').click(),fresh:()=>{Store.fresh(today(),keyOf)},
+  copy:async()=>{try{await navigator.clipboard.writeText($('ep').value);toast('Copié.')}catch{$('ep').select()}},
   csv:async()=>{const q=s=>{s=String(s??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'},L=[['Date','Type','Montant','Catégorie ou source','Ressenti','Détail'],...recent(D.tx).map(x=>[x.date,{in:'Encaissement',out:'Dépense',save:'Épargne',draw:'Pioché dans la voiture'}[x.type],String(N(x.amount)).replace('.',','),x.type==='out'?(by('budgets',x.cat)?.label||x.cat):x.src||x.goal,TAGS[x.tag]||'',x.note])];
     await Store.save('mes-finances.csv','\ufeff'+L.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv')}
 };
